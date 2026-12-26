@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#090f1a">
+    <meta name="description" content="A quiet observatory game about measuring the shadow of a lunar eclipse.">
+    <title>Umbra–Penumbra Hyposometer</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <main class="game-shell">
+      <canvas id="observatory" aria-label="An interactive observatory. Use the arrow keys to align the reticle with the eclipse shadow, then take a reading."></canvas>
+
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">✳</span>
+          <div>
+            <p class="eyebrow">NIGHT OBSERVATORY · STATION 04</p>
+            <h1>Umbra<span>–</span>Penumbra <i>Hyposometer</i></h1>
+          </div>
+        </div>
+        <div class="night-status"><span class="status-dot"></span> ECLIPSE IN PROGRESS</div>
+      </header>
+
+      <section class="instrument-card" aria-label="Observation controls">
+        <div class="card-heading">
+          <span class="eyebrow">INSTRUMENT 04-B</span>
+          <span class="live-label"><span class="status-dot"></span> LIVE</span>
+        </div>
+        <div class="reading">
+          <span class="reading-label">SHADOW OFFSET</span>
+          <strong id="offset-value">—<small> px</small></strong>
+        </div>
+        <div class="signal">
+          <div class="signal-label"><span>ALIGNMENT</span><span id="alignment-label">STANDBY</span></div>
+          <div class="signal-track"><span id="alignment-meter"></span></div>
+        </div>
+        <div class="round-info">
+          <span>OBSERVATION</span>
+          <strong id="round-value">01 <small>/ 03</small></strong>
+        </div>
+        <p class="hint" id="hint">Center the reticle over the eclipse shadow.</p>
+        <div class="controls">
+          <button class="measure-button" id="measure-button" type="button">Take reading <span aria-hidden="true">↗</span></button>
+          <button class="reset-button" id="reset-button" type="button">Restart observation</button>
+        </div>
+        <p class="key-hint"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> to aim <span>·</span> <kbd>Space</kbd> to measure</p>
+      </section>
+
+      <div class="bottom-note"><span>LOCAL TIME &nbsp; 23:48:16</span><span>SKY CONDITIONS &nbsp; EXCELLENT</span></div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </main>
+    <script src="game.js"></script>
+  </body>
+</html>

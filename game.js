@@ -138,7 +138,7 @@
 
   function makeControlSwitches() {
     const bounds = windowBounds();
-    const x = bounds.left + (bounds.right - bounds.left) * (state.level === 1 ? .245 : .20);
+    const x = bounds.left + (bounds.right - bounds.left) * (state.level === 1 ? .09 : .20);
     state.controlSwitches = state.level === 1
       ? [{ x, y: bounds.top + (bounds.bottom - bounds.top) * .5, id: "service", label: "SERVICE WALK", active: true }]
       : [

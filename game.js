@@ -261,8 +261,8 @@
     makeTargets();
     makeLevelActors();
     hint.textContent = level === 2
-      ? "Navigate the split-lane walkways to reach each elevation target."
-      : `Calibrate ${state.elevationTargets.length} elevation targets. Avoid the moving sentries.`;
+      ? "Navigate the split lanes. Press E near a switch to retract or extend its walkway."
+      : `Calibrate ${state.elevationTargets.length} targets. Press E near a switch to move its walkway.`;
     updateHud();
   }
 
@@ -936,9 +936,9 @@
 
   function drawDevices() {
     const x = state.width * .055;
-    const y = state.height * .36;
-    const width = Math.min(205, state.width * .22);
-    const height = 112;
+    const y = state.height * .35;
+    const width = Math.min(236, state.width * .26);
+    const height = 150;
     ctx.fillStyle = "rgba(12, 19, 25, .75)";
     ctx.strokeStyle = "rgba(195, 164, 116, .28)";
     ctx.lineWidth = 1;
@@ -950,29 +950,71 @@
     ctx.letterSpacing = "1.2px";
     ctx.fillText("HYPOSOMETER ARRAY", x + 11, y + 17);
     state.hyposometerDevices.forEach((device, index) => {
-      const rowY = y + 38 + index * 22;
-      const active = index === state.progress % state.hyposometerDevices.length && state.phase === "playing";
-      drawMeasurementDeviceSprite(x + 14, rowY - 2, device, active);
+      const rowY = y + 39 + index * 27;
+      drawMeasurementDeviceSprite(x + 17, rowY - 2, device, device.status, 1.3);
       ctx.fillStyle = "rgba(223, 224, 214, .78)";
       ctx.font = "8px 'DM Mono', monospace";
-      ctx.fillText(device.name, x + 25, rowY + 1);
+      ctx.fillText(device.name, x + 35, rowY - 2);
+      const statusColors = {
+        inactive: "#828b88",
+        active: "#e5c27b",
+        alignment: "#8ed4d3",
+        completed: "#a5cf92"
+      };
+      ctx.fillStyle = statusColors[device.status] || statusColors.inactive;
+      ctx.font = "6px 'DM Mono', monospace";
+      ctx.letterSpacing = ".7px";
+      ctx.fillText((device.status || "inactive").toUpperCase(), x + 35, rowY + 7);
       ctx.fillStyle = "rgba(153, 159, 154, .7)";
       ctx.textAlign = "right";
+      ctx.font = "7px 'DM Mono', monospace";
       ctx.fillText(`${device.readings} READ`, x + width - 10, rowY + 1);
       ctx.textAlign = "left";
+      ctx.letterSpacing = "0px";
     });
   }
 
-  function drawMeasurementDeviceSprite(x, y, device, active) {
-    const scale = clamp(Math.min(state.width / 1440, state.height / 900), .55, 1.1);
+  function drawWorldInstruments() {
+    const positions = [.36, .45, .54, .63];
+    const y = state.height * .79;
+    state.hyposometerDevices.forEach((device, index) => {
+      const x = state.width * positions[index];
+      ctx.fillStyle = "rgba(5, 9, 14, .44)";
+      roundedRect(x - 19, y + 10, 38, 12, 2);
+      ctx.fill();
+      ctx.fillStyle = "#5b5649";
+      ctx.fillRect(x - 15, y + 5, 30, 7);
+      ctx.fillStyle = "rgba(216, 187, 139, .74)";
+      ctx.fillRect(x - 15, y + 5, 30, 1);
+      ctx.strokeStyle = "rgba(217, 191, 147, .65)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x - 9, y + 5);
+      ctx.lineTo(x - 9, y + 10);
+      ctx.moveTo(x + 9, y + 5);
+      ctx.lineTo(x + 9, y + 10);
+      ctx.stroke();
+      drawMeasurementDeviceSprite(x, y, device, device.status, 1.8);
+    });
+  }
+
+  function drawMeasurementDeviceSprite(x, y, device, status, sizeMultiplier) {
+    const scale = clamp(Math.min(state.width / 1440, state.height / 900), .55, 1.1) * (sizeMultiplier || 1);
     const radius = 8 * scale;
-    const lit = active ? "#e5c27b" : device.readings ? "#a5c398" : "#71817e";
+    const palette = {
+      inactive: { edge: "#66716f", glow: "rgba(110, 125, 125, .08)", lens: "#728185" },
+      active: { edge: "#e5c27b", glow: "rgba(231, 190, 113, .27)", lens: "#d9c58f" },
+      alignment: { edge: "#8ed4d3", glow: "rgba(110, 206, 210, .28)", lens: "#b1ece7" },
+      completed: { edge: "#a5cf92", glow: "rgba(157, 190, 145, .2)", lens: "#b5d7a4" }
+    };
+    const visual = palette[status] || palette.inactive;
+    const lit = visual.edge;
     ctx.save();
     ctx.translate(x, y);
 
-    if (active || device.readings) {
+    if (status !== "inactive") {
       const aura = ctx.createRadialGradient(0, 0, 1, 0, 0, radius * 2.1);
-      aura.addColorStop(0, active ? "rgba(231, 190, 113, .27)" : "rgba(157, 190, 145, .18)");
+      aura.addColorStop(0, visual.glow);
       aura.addColorStop(1, "rgba(157, 190, 145, 0)");
       ctx.fillStyle = aura;
       ctx.fillRect(-radius * 2, -radius * 2, radius * 4, radius * 4);
@@ -1069,7 +1111,7 @@
       ctx.arc(0, 0, radius * .92, 0, Math.PI * 2);
       ctx.stroke();
       const lens = ctx.createRadialGradient(-radius * .25, -radius * .3, 1, 0, 0, radius * .76);
-      lens.addColorStop(0, active ? "#d9c58f" : "#819899");
+      lens.addColorStop(0, visual.lens);
       lens.addColorStop(.48, "#495a62");
       lens.addColorStop(1, "#111a22");
       ctx.fillStyle = lens;
@@ -1083,6 +1125,41 @@
       ctx.lineTo(radius * .42, 0);
       ctx.moveTo(0, -radius * .42);
       ctx.lineTo(0, radius * .42);
+      ctx.stroke();
+    }
+
+    if (status === "active") {
+      ctx.setLineDash([2 * scale, 2 * scale]);
+      ctx.strokeStyle = lit;
+      ctx.lineWidth = scale;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 1.42, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (status === "alignment") {
+      ctx.strokeStyle = "rgba(142, 212, 211, .9)";
+      ctx.lineWidth = 1.2 * scale;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 1.42, -.85, .85);
+      ctx.arc(0, 0, radius * 1.42, Math.PI - .85, Math.PI + .85);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-radius * 1.8, 0);
+      ctx.lineTo(-radius * 1.3, 0);
+      ctx.moveTo(radius * 1.3, 0);
+      ctx.lineTo(radius * 1.8, 0);
+      ctx.stroke();
+    } else if (status === "completed") {
+      ctx.fillStyle = "#a5cf92";
+      ctx.beginPath();
+      ctx.arc(radius * .9, -radius * .9, radius * .48, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#17221c";
+      ctx.lineWidth = scale;
+      ctx.beginPath();
+      ctx.moveTo(radius * .66, -radius * .9);
+      ctx.lineTo(radius * .84, -radius * .72);
+      ctx.lineTo(radius * 1.15, -radius * 1.08);
       ctx.stroke();
     }
 
@@ -1200,6 +1277,7 @@
     drawBalcony();
     drawDevices();
     drawTelescope();
+    drawWorldInstruments();
     if (state.phase !== "playing") {
       ctx.fillStyle = "rgba(5, 9, 14, .56)";
       ctx.fillRect(0, 0, state.width, state.height);
@@ -1228,6 +1306,7 @@
     const offset = alignment();
     const percent = clamp(1 - offset / 150, 0, 1);
     const targetCount = state.elevationTargets.length || 3;
+    updateDeviceStates(offset);
     offsetValue.innerHTML = `${Number.isFinite(offset) ? Math.round(offset) : "—"}<small> px</small>`;
     alignmentMeter.style.width = `${Math.round(percent * 100)}%`;
     alignmentLabel.textContent = state.phase === "won" ? "CALIBRATED"
@@ -1249,6 +1328,19 @@
     }
   }
 
+  function updateDeviceStates(offset) {
+    const activeIndex = state.progress % state.hyposometerDevices.length;
+    state.hyposometerDevices.forEach((device, index) => {
+      if (state.phase !== "playing") {
+        device.status = device.readings ? "completed" : "inactive";
+      } else if (index === activeIndex) {
+        device.status = offset <= 70 ? "alignment" : "active";
+      } else {
+        device.status = device.readings ? "completed" : "inactive";
+      }
+    });
+  }
+
   function showToast(message) {
     toast.textContent = message;
     toast.classList.add("visible");
@@ -1262,9 +1354,39 @@
     state.timer.remaining = Math.max(0, state.timer.remaining - 5);
     state.player.invulnerable = 1.4;
     const bounds = windowBounds();
-    state.player.x = bounds.left + (bounds.right - bounds.left) * .5;
-    state.player.y = bounds.top + (bounds.bottom - bounds.top) * .5;
+    const respawn = findFreePoint({
+      x: bounds.left + (bounds.right - bounds.left) * .5,
+      y: bounds.top + (bounds.bottom - bounds.top) * .5
+    }, PLAYER_RADIUS);
+    state.player.x = respawn.x;
+    state.player.y = respawn.y;
     showToast("Sentry interference · 5 seconds lost");
+    return true;
+  }
+
+  function toggleControlSwitch(controlSwitch) {
+    controlSwitch.active = !controlSwitch.active;
+    for (const entity of [state.player, ...state.sentries]) {
+      const radius = entity === state.player ? PLAYER_RADIUS : 8;
+      if (isBlocked(entity, radius)) {
+        Object.assign(entity, findFreePoint(entity, radius));
+      }
+    }
+    showToast(`${controlSwitch.label}: ${controlSwitch.active ? "walkway extended" : "walkway retracted"}`);
+    updateHud();
+  }
+
+  function activateNearbySwitch() {
+    if (state.phase !== "playing") return false;
+    const nearest = state.controlSwitches
+      .map(controlSwitch => ({ controlSwitch, offset: distance(state.player, controlSwitch) }))
+      .filter(item => item.offset <= 48)
+      .sort((a, b) => a.offset - b.offset)[0];
+    if (!nearest) {
+      showToast("Move closer to a mechanical switch");
+      return false;
+    }
+    toggleControlSwitch(nearest.controlSwitch);
     return true;
   }
 
@@ -1322,14 +1444,23 @@
   function handleInput() {
     window.addEventListener("keydown", event => {
       const key = event.key.toLowerCase();
-      if (["arrowleft", "arrowright", "arrowup", "arrowdown", " "].includes(key)) event.preventDefault();
+      if (["arrowleft", "arrowright", "arrowup", "arrowdown", " ", "e"].includes(key)) event.preventDefault();
       if (key === " " && !event.repeat) recordReading();
+      if (key === "e" && !event.repeat) activateNearbySwitch();
       state.keys.add(key);
     });
     window.addEventListener("keyup", event => state.keys.delete(event.key.toLowerCase()));
     window.addEventListener("blur", () => state.keys.clear());
 
     canvas.addEventListener("pointerdown", event => {
+      const rect = canvas.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      const clickedSwitch = state.controlSwitches.find(item => Math.hypot(item.x - x, item.y - y) < 20);
+      if (clickedSwitch && distance(state.player, clickedSwitch) <= 48) {
+        toggleControlSwitch(clickedSwitch);
+        return;
+      }
       state.pointerDown = true;
       canvas.setPointerCapture(event.pointerId);
       aimFromPointer(event);

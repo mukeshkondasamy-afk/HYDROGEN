@@ -261,8 +261,8 @@
     makeTargets();
     makeLevelActors();
     hint.textContent = level === 2
-      ? "Navigate the split lanes. Press E near a switch to retract or extend its walkway."
-      : `Calibrate ${state.elevationTargets.length} targets. Press E near a switch to move its walkway.`;
+      ? "Navigate the split lanes. Tap a switch or press E nearby to move its walkway."
+      : `Calibrate ${state.elevationTargets.length} targets. Tap a switch or press E nearby to move its walkway.`;
     updateHud();
   }
 

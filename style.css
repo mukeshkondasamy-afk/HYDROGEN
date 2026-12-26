@@ -114,8 +114,8 @@ kbd { display: inline-grid; min-width: 15px; height: 15px; place-items: center; 
 .toast.visible { transform: translate(50%, 0); opacity: 1; }
 
 @media (max-width: 760px) {
-  body { overflow: auto; }
-  .game-shell { min-height: 700px; height: 100svh; }
+  body { overflow: hidden; }
+  .game-shell { min-height: 0; height: 100svh; }
   .topbar { padding-top: 20px; }
   .brand { gap: 9px; }
   .brand-mark { font-size: 22px; }
@@ -136,6 +136,20 @@ kbd { display: inline-grid; min-width: 15px; height: 15px; place-items: center; 
   .night-status { max-width: 82px; text-align: right; line-height: 1.5; }
   h1 { font-size: 15px; }
   .brand-mark { display: none; }
+}
+
+@media (max-width: 760px) and (max-height: 640px) {
+  .topbar { padding: 10px 18px; }
+  .night-status { display: none; }
+  .instrument-card { bottom: 34px; padding: 11px 14px 8px; }
+  .reading { margin-top: 9px; padding-bottom: 8px; }
+  .reading strong { margin-top: 3px; font-size: 22px; }
+  .signal { margin-top: 9px; }
+  .signal-track { margin-top: 5px; }
+  .round-info { margin-top: 9px; padding-top: 8px; }
+  .hint { margin: 7px 0; }
+  .measure-button { padding: 8px 11px; }
+  .reset-button { padding-top: 6px; padding-bottom: 6px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

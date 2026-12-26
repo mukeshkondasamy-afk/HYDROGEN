@@ -34,13 +34,26 @@
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
+    const previousBounds = state.width ? windowBounds() : null;
+    const reticlePosition = { ...state.reticle };
+    const targetPosition = { ...state.target };
     state.dpr = Math.min(window.devicePixelRatio || 1, 2);
     state.width = rect.width;
     state.height = rect.height;
     canvas.width = Math.round(rect.width * state.dpr);
     canvas.height = Math.round(rect.height * state.dpr);
     ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
-    if (state.phase === "aiming" && state.reticle.x === 0) {
+    if (previousBounds) {
+      const bounds = windowBounds();
+      const mapPosition = (position, key, min, max) => {
+        const ratio = clamp((position[key] - previousBounds[min]) / (previousBounds[max] - previousBounds[min]), 0, 1);
+        return bounds[min] + ratio * (bounds[max] - bounds[min]);
+      };
+      state.reticle.x = mapPosition(reticlePosition, "x", "left", "right");
+      state.reticle.y = mapPosition(reticlePosition, "y", "top", "bottom");
+      state.target.x = mapPosition(targetPosition, "x", "left", "right");
+      state.target.y = mapPosition(targetPosition, "y", "top", "bottom");
+    } else {
       state.reticle.x = state.width * .60;
       state.reticle.y = state.height * .40;
     }

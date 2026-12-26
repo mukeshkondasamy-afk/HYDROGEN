@@ -29,21 +29,23 @@
           <span class="live-label"><span class="status-dot"></span> LIVE</span>
         </div>
         <div class="reading">
-          <span class="reading-label">SHADOW OFFSET</span>
+          <span class="reading-label">RETICLE OFFSET</span>
           <strong id="offset-value">—<small> px</small></strong>
         </div>
         <div class="signal">
           <div class="signal-label"><span>ALIGNMENT</span><span id="alignment-label">STANDBY</span></div>
           <div class="signal-track"><span id="alignment-meter"></span></div>
         </div>
-        <div class="round-info">
-          <span>OBSERVATION</span>
-          <strong id="round-value">01 <small>/ 03</small></strong>
+        <div class="engine-stats">
+          <div class="round-info"><span>LEVEL</span><strong id="level-value">01 <small>/ 03</small></strong></div>
+          <div class="round-info"><span>TARGET</span><strong id="progress-value">01 <small>/ 03</small></strong></div>
+          <div class="round-info"><span>SCORE</span><strong id="score-value">0000</strong></div>
+          <div class="round-info"><span>TIME</span><strong id="timer-value">01:30</strong></div>
         </div>
-        <p class="hint" id="hint">Center the reticle over the eclipse shadow.</p>
+        <p class="hint" id="hint">Align with the glowing elevation target, then record a reading.</p>
         <div class="controls">
-          <button class="measure-button" id="measure-button" type="button">Take reading <span aria-hidden="true">↗</span></button>
-          <button class="reset-button" id="reset-button" type="button">Restart observation</button>
+          <button class="measure-button" id="measure-button" type="button">Record reading <span aria-hidden="true">↗</span></button>
+          <button class="reset-button" id="reset-button" type="button">Restart game</button>
         </div>
         <p class="key-hint"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> to aim <span>·</span> <kbd>Space</kbd> to measure</p>
       </section>

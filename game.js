@@ -15,6 +15,7 @@
 
   const MAX_LEVEL = 3;
   const TARGET_TOLERANCE = 32;
+  const PLAYER_RADIUS = 18;
   const state = {
     width: 0,
     height: 0,
@@ -22,6 +23,8 @@
     player: { x: 0, y: 0, speed: 220, invulnerable: 0 },
     hyposometerDevices: [],
     elevationTargets: [],
+    solidStructures: [],
+    controlSwitches: [],
     sentries: [],
     solarShadows: [],
     timer: { remaining: 90, elapsed: 0 },
@@ -71,6 +74,10 @@
         mapPoint(point, "x", "left", "right", bounds);
         mapPoint(point, "y", "top", "bottom", bounds);
       }
+      for (const controlSwitch of state.controlSwitches) {
+        mapPoint(controlSwitch, "x", "left", "right", bounds);
+        mapPoint(controlSwitch, "y", "top", "bottom", bounds);
+      }
       for (const sentry of state.sentries) {
         const base = { x: sentry.baseX, y: sentry.baseY };
         mapPoint(base, "x", "left", "right", bounds);
@@ -83,7 +90,115 @@
       state.player.x = state.width * .60;
       state.player.y = state.height * .40;
     }
+    makeSolidStructures();
+    if (isBlocked(state.player, PLAYER_RADIUS)) Object.assign(state.player, findFreePoint(state.player, PLAYER_RADIUS));
+    for (const target of state.elevationTargets) {
+      if (isBlocked(target, 20)) Object.assign(target, findFreePoint(target, 20));
+      target.elevation = elevationAt(target.y);
+    }
+    for (const sentry of state.sentries) {
+      if (isBlocked(sentry, 8)) Object.assign(sentry, findFreePoint(sentry, 8));
+      const base = findFreePoint({ x: sentry.baseX, y: sentry.baseY }, 8);
+      sentry.baseX = base.x;
+      sentry.baseY = base.y;
+    }
     render();
+  }
+
+  function makeSolidStructures() {
+    const bounds = windowBounds();
+    const width = bounds.right - bounds.left;
+    const height = bounds.bottom - bounds.top;
+    const rect = (x, y, w, h, kind, label, id, switchId) => ({
+      x: bounds.left + width * x,
+      y: bounds.top + height * y,
+      width: width * w,
+      height: height * h,
+      kind,
+      label,
+      id,
+      switchId
+    });
+
+    if (state.level === 1) {
+      const shaftX = .50;
+      state.solidStructures = [
+        rect(shaftX, .08, .045, .62, "shaft", "PRIMARY SHAFT"),
+        rect(.37, .68, .175, .055, "platform", "SERVICE WALK", "service-walk", "service")
+      ];
+    } else {
+      state.solidStructures = [
+        rect(.34, .02, .042, .36, "shaft", "WEST SHAFT"),
+        rect(.34, .38, .20, .045, "platform", "LOW CROSSWALK", "low-crosswalk", "low"),
+        rect(.67, .64, .042, .36, "shaft", "EAST SHAFT"),
+        rect(.45, .595, .262, .045, "platform", "HIGH CROSSWALK", "high-crosswalk", "high")
+      ];
+    }
+  }
+
+  function makeControlSwitches() {
+    const bounds = windowBounds();
+    const x = bounds.left + (bounds.right - bounds.left) * (state.level === 1 ? .245 : .20);
+    state.controlSwitches = state.level === 1
+      ? [{ x, y: bounds.top + (bounds.bottom - bounds.top) * .5, id: "service", label: "SERVICE WALK", active: true }]
+      : [
+        { x, y: bounds.top + (bounds.bottom - bounds.top) * .2, id: "low", label: "LOW CROSSWALK", active: true },
+        { x, y: bounds.top + (bounds.bottom - bounds.top) * .8, id: "high", label: "HIGH CROSSWALK", active: true }
+      ];
+  }
+
+  function isStructureSolid(structure) {
+    if (!structure.switchId) return true;
+    const controlSwitch = state.controlSwitches.find(item => item.id === structure.switchId);
+    return Boolean(controlSwitch && controlSwitch.active);
+  }
+
+  function isBlocked(point, radius) {
+    const bounds = windowBounds();
+    if (point.x < bounds.left + radius || point.x > bounds.right - radius ||
+        point.y < bounds.top + radius || point.y > bounds.bottom - radius) return true;
+
+    const blockedByStructure = state.solidStructures.some(structure => {
+      if (!isStructureSolid(structure)) return false;
+      const closestX = clamp(point.x, structure.x, structure.x + structure.width);
+      const closestY = clamp(point.y, structure.y, structure.y + structure.height);
+      return Math.hypot(point.x - closestX, point.y - closestY) < radius;
+    });
+    const blockedBySwitch = state.controlSwitches.some(controlSwitch => {
+      const x = clamp(point.x, controlSwitch.x - 11, controlSwitch.x + 11);
+      const y = clamp(point.y, controlSwitch.y - 15, controlSwitch.y + 15);
+      return Math.hypot(point.x - x, point.y - y) < radius;
+    });
+    return blockedByStructure || blockedBySwitch;
+  }
+
+  function findFreePoint(point, radius) {
+    const bounds = windowBounds();
+    if (!isBlocked(point, radius)) return { x: point.x, y: point.y };
+    for (let attempt = 0; attempt < 120; attempt++) {
+      const candidate = {
+        x: bounds.left + radius + Math.random() * (bounds.right - bounds.left - radius * 2),
+        y: bounds.top + radius + Math.random() * (bounds.bottom - bounds.top - radius * 2)
+      };
+      if (!isBlocked(candidate, radius)) return candidate;
+    }
+    return {
+      x: bounds.left + (bounds.right - bounds.left) * .17,
+      y: bounds.top + (bounds.bottom - bounds.top) * .5
+    };
+  }
+
+  function moveEntity(entity, dx, dy, radius) {
+    const bounds = windowBounds();
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / Math.max(4, radius * .5)));
+    const stepX = dx / steps;
+    const stepY = dy / steps;
+    for (let i = 0; i < steps; i++) {
+      const nextX = clamp(entity.x + stepX, bounds.left + radius, bounds.right - radius);
+      if (!isBlocked({ x: nextX, y: entity.y }, radius)) entity.x = nextX;
+      const nextY = clamp(entity.y + stepY, bounds.top + radius, bounds.bottom - radius);
+      if (!isBlocked({ x: entity.x, y: nextY }, radius)) entity.y = nextY;
+    }
   }
 
   function makeTargets() {
@@ -92,33 +207,44 @@
     state.elevationTargets = Array.from({ length: count }, (_, index) => {
       const xRatio = .15 + Math.random() * .70;
       const yRatio = .16 + Math.random() * .68;
-      const x = bounds.left + (bounds.right - bounds.left) * xRatio;
-      const y = bounds.top + (bounds.bottom - bounds.top) * yRatio;
-      return { x, y, elevation: elevationAt(y), index };
+      const point = findFreePoint({
+        x: bounds.left + (bounds.right - bounds.left) * xRatio,
+        y: bounds.top + (bounds.bottom - bounds.top) * yRatio
+      }, 22);
+      return { ...point, elevation: elevationAt(point.y), index };
     });
     state.progress = 0;
-    state.player.x = bounds.left + (bounds.right - bounds.left) * .5;
+    state.player.x = bounds.left + (bounds.right - bounds.left) * .17;
     state.player.y = bounds.top + (bounds.bottom - bounds.top) * .5;
+    if (isBlocked(state.player, PLAYER_RADIUS)) {
+      Object.assign(state.player, findFreePoint(state.player, PLAYER_RADIUS));
+    }
   }
 
   function makeLevelActors() {
     const bounds = windowBounds();
     if (!state.hyposometerDevices.length) {
       state.hyposometerDevices = [
-        { name: "UMBRA", readings: 0, precision: 0 },
-        { name: "PENUMBRA", readings: 0, precision: 0 },
-        { name: "LIMB", readings: 0, precision: 0 }
+        { name: "UMBRA", kind: "densitometer", readings: 0, precision: 0 },
+        { name: "PENUMBRA", kind: "alignment-mirror", readings: 0, precision: 0 },
+        { name: "LIMB", kind: "micrometer", readings: 0, precision: 0 },
+        { name: "RECEIVER", kind: "receiver", readings: 0, precision: 0 }
       ];
     }
-    state.sentries = Array.from({ length: state.level }, (_, index) => ({
-      x: bounds.left + (bounds.right - bounds.left) * (.25 + index * .23),
-      y: bounds.top + (bounds.bottom - bounds.top) * (.25 + (index % 2) * .38),
-      baseX: bounds.left + (bounds.right - bounds.left) * (.25 + index * .23),
-      baseY: bounds.top + (bounds.bottom - bounds.top) * (.25 + (index % 2) * .38),
-      phase: index * 2.2,
-      speed: .65 + state.level * .12,
-      range: (bounds.right - bounds.left) * .11
-    }));
+    state.sentries = Array.from({ length: state.level }, (_, index) => {
+      const base = findFreePoint({
+        x: bounds.left + (bounds.right - bounds.left) * (.25 + index * .23),
+        y: bounds.top + (bounds.bottom - bounds.top) * (.25 + (index % 2) * .38)
+      }, 8);
+      return {
+        ...base,
+        baseX: base.x,
+        baseY: base.y,
+        phase: index * 2.2,
+        speed: .65 + state.level * .12,
+        range: (bounds.right - bounds.left) * .11
+      };
+    });
     state.solarShadows = Array.from({ length: 2 + Math.floor(state.level / 2) }, (_, index) => ({
       x: bounds.left + (bounds.right - bounds.left) * (.2 + index * .28),
       y: bounds.top + (bounds.bottom - bounds.top) * (.24 + (index % 2) * .43),
@@ -130,9 +256,13 @@
 
   function startLevel(level) {
     state.level = level;
+    makeControlSwitches();
+    makeSolidStructures();
     makeTargets();
     makeLevelActors();
-    hint.textContent = `Calibrate ${state.elevationTargets.length} elevation targets. Avoid the moving sentries.`;
+    hint.textContent = level === 2
+      ? "Navigate the split-lane walkways to reach each elevation target."
+      : `Calibrate ${state.elevationTargets.length} elevation targets. Avoid the moving sentries.`;
     updateHud();
   }
 
@@ -234,30 +364,80 @@
     state.elevationTargets.forEach((target, index) => {
       const complete = index < state.progress;
       const current = index === state.progress && state.phase === "playing";
-      const pulse = 1 + Math.sin(state.timer.elapsed * 3) * .08;
-      ctx.save();
-      ctx.translate(target.x, target.y);
-      ctx.strokeStyle = complete ? "rgba(154, 189, 145, .72)" : current ? "#d9b979" : "rgba(201, 206, 201, .38)";
-      ctx.fillStyle = complete ? "#a4c295" : current ? "#e4c47f" : "rgba(191, 200, 202, .58)";
-      ctx.lineWidth = current ? 1.5 : 1;
+      drawElevationMarker(target, index, complete, current);
+    });
+  }
+
+  function drawElevationMarker(target, index, complete, current) {
+    const pulse = current ? 1 + Math.sin(state.timer.elapsed * 3) * .08 : 1;
+    const scale = clamp(Math.min(state.width / 1440, state.height / 900), .6, 1.1);
+    const accent = complete ? "#a4c295" : current ? "#e4c47f" : "#b9c3c4";
+    const edge = complete ? "rgba(154, 189, 145, .8)" : current ? "#d9b979" : "rgba(201, 206, 201, .48)";
+    ctx.save();
+    ctx.translate(target.x, target.y);
+    ctx.lineWidth = current ? 1.5 * scale : scale;
+
+    if (current) {
       ctx.beginPath();
-      ctx.arc(0, 0, current ? 13 * pulse : 7, 0, Math.PI * 2);
+      ctx.arc(0, 0, 27 * scale * pulse, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(217, 185, 121, .3)";
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(0, 0, complete ? 2 : 3, 0, Math.PI * 2);
-      ctx.fill();
-      if (current) {
-        ctx.beginPath();
-        ctx.arc(0, 0, 25 * pulse, 0, Math.PI * 2);
-        ctx.strokeStyle = "rgba(217, 185, 121, .28)";
-        ctx.stroke();
-        ctx.font = "9px 'DM Mono', monospace";
-        ctx.letterSpacing = "1px";
-        ctx.fillStyle = "#e7d8b8";
-        ctx.fillText(`${target.elevation.toFixed(0)}° ALT`, 19, -14);
-      }
-      ctx.restore();
-    });
+      ctx.arc(0, 0, 34 * scale * pulse, -.65, .65);
+      ctx.strokeStyle = "rgba(217, 185, 121, .58)";
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = edge;
+    ctx.fillStyle = complete ? "rgba(164, 194, 149, .2)" : current ? "rgba(228, 196, 127, .2)" : "rgba(185, 195, 196, .12)";
+    ctx.beginPath();
+    ctx.moveTo(0, -11 * scale);
+    ctx.lineTo(10 * scale, 0);
+    ctx.lineTo(0, 11 * scale);
+    ctx.lineTo(-10 * scale, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.2 * scale, 0, Math.PI * 2);
+    ctx.fillStyle = accent;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(245, 232, 199, .8)";
+    ctx.beginPath();
+    ctx.moveTo(-5 * scale, 0);
+    ctx.lineTo(5 * scale, 0);
+    ctx.moveTo(0, -5 * scale);
+    ctx.lineTo(0, 5 * scale);
+    ctx.stroke();
+
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = scale;
+    ctx.beginPath();
+    ctx.moveTo(0, 12 * scale);
+    ctx.lineTo(0, 23 * scale);
+    ctx.moveTo(-4 * scale, 19 * scale);
+    ctx.lineTo(0, 23 * scale);
+    ctx.lineTo(4 * scale, 19 * scale);
+    ctx.stroke();
+    for (let tick = 0; tick < 3; tick++) {
+      const tickY = 14 * scale + tick * 3.2 * scale;
+      ctx.beginPath();
+      ctx.moveTo(3.5 * scale, tickY);
+      ctx.lineTo(6.5 * scale, tickY);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = complete ? "rgba(164, 194, 149, .9)" : current ? "#e7d8b8" : "rgba(185, 195, 196, .72)";
+    ctx.font = `${Math.max(7, 8 * scale)}px 'DM Mono', monospace`;
+    ctx.letterSpacing = `${.6 * scale}px`;
+    ctx.fillText(`${String(index + 1).padStart(2, "0")} · ${target.elevation.toFixed(0)}°`, 14 * scale, -12 * scale);
+    if (current) {
+      ctx.fillStyle = "rgba(232, 211, 170, .7)";
+      ctx.font = `${Math.max(6, 6.5 * scale)}px 'DM Mono', monospace`;
+      ctx.fillText("ALTITUDE NODE", 14 * scale, 0);
+    }
+    ctx.restore();
   }
 
   function drawSentries() {
@@ -369,6 +549,8 @@
     ctx.fillStyle = distantGlow;
     ctx.fillRect(x, y + wh * .42, ww, wh * .4);
     drawSolarShadows();
+    drawSolidStructures();
+    drawControlSwitches();
     drawEclipse();
     drawTargets();
     drawSentries();
@@ -391,6 +573,140 @@
     ctx.font = "9px 'DM Mono', monospace";
     ctx.letterSpacing = "2px";
     ctx.fillText("OPEN DOME  ·  NORTH OBSERVATION DECK", x + 15, y + wh - 12);
+  }
+
+  function drawSolidStructures() {
+    const scale = Math.min(state.width / 1440, state.height / 900);
+    for (const structure of state.solidStructures) {
+      if (!isStructureSolid(structure)) {
+        ctx.fillStyle = "rgba(181, 151, 105, .5)";
+        ctx.fillRect(structure.x, structure.y + structure.height * .45, Math.min(structure.width, 10 * scale), 4 * scale);
+        continue;
+      }
+      if (structure.kind === "shaft") {
+        ctx.fillStyle = "rgba(5, 9, 14, .48)";
+        ctx.fillRect(structure.x - 5 * scale, structure.y + 4 * scale, structure.width + 10 * scale, structure.height);
+        const stone = ctx.createLinearGradient(structure.x - 5 * scale, 0, structure.x + structure.width + 5 * scale, 0);
+        stone.addColorStop(0, "#343a3a");
+        stone.addColorStop(.24, "#746b58");
+        stone.addColorStop(.5, "#a58b60");
+        stone.addColorStop(.77, "#5d5a50");
+        stone.addColorStop(1, "#293235");
+        ctx.fillStyle = stone;
+        ctx.fillRect(structure.x, structure.y, structure.width, structure.height);
+        ctx.fillStyle = "rgba(24, 31, 33, .78)";
+        ctx.fillRect(structure.x + structure.width * .28, structure.y + 5 * scale, structure.width * .44, structure.height - 10 * scale);
+        ctx.strokeStyle = "rgba(225, 194, 139, .74)";
+        ctx.lineWidth = Math.max(1, scale);
+        ctx.strokeRect(structure.x, structure.y, structure.width, structure.height);
+        ctx.beginPath();
+        ctx.moveTo(structure.x + structure.width * .18, structure.y + 2 * scale);
+        ctx.lineTo(structure.x + structure.width * .18, structure.y + structure.height - 2 * scale);
+        ctx.moveTo(structure.x + structure.width * .82, structure.y + 2 * scale);
+        ctx.lineTo(structure.x + structure.width * .82, structure.y + structure.height - 2 * scale);
+        ctx.stroke();
+        ctx.fillStyle = "#b79b68";
+        ctx.fillRect(structure.x, structure.y, structure.width, 8 * scale);
+        ctx.fillRect(structure.x, structure.y + structure.height - 8 * scale, structure.width, 8 * scale);
+        for (let i = 1; i < 9; i++) {
+          const tickY = structure.y + structure.height * i / 9;
+          ctx.fillStyle = i % 2 ? "rgba(228, 202, 158, .55)" : "rgba(228, 202, 158, .9)";
+          ctx.fillRect(structure.x + structure.width * .23, tickY, structure.width * .54, Math.max(1, scale));
+        }
+        ctx.fillStyle = "rgba(235, 218, 183, .8)";
+        ctx.font = `${Math.max(6, 7 * scale)}px 'DM Mono', monospace`;
+        ctx.textAlign = "center";
+        ctx.fillText(structure.label, structure.x + structure.width / 2, structure.y - 8 * scale);
+        ctx.textAlign = "left";
+      } else {
+        ctx.fillStyle = "rgba(5, 9, 14, .5)";
+        ctx.fillRect(structure.x - 2 * scale, structure.y + 5 * scale, structure.width + 4 * scale, structure.height);
+        const stone = ctx.createLinearGradient(0, structure.y, 0, structure.y + structure.height);
+        stone.addColorStop(0, "#b49a6c");
+        stone.addColorStop(.2, "#77705e");
+        stone.addColorStop(1, "#3d4140");
+        ctx.fillStyle = stone;
+        ctx.fillRect(structure.x, structure.y, structure.width, structure.height);
+        ctx.fillStyle = "rgba(224, 202, 162, .86)";
+        ctx.fillRect(structure.x, structure.y, structure.width, Math.max(2, 2 * scale));
+        ctx.fillStyle = "rgba(27, 34, 35, .76)";
+        ctx.fillRect(structure.x, structure.y + structure.height * .73, structure.width, structure.height * .27);
+        const posts = Math.max(2, Math.floor(structure.width / (28 * scale)));
+        for (let i = 0; i <= posts; i++) {
+          const postX = structure.x + structure.width * i / posts;
+          ctx.fillStyle = "#514c3f";
+          ctx.fillRect(postX - 2 * scale, structure.y + 2 * scale, 4 * scale, structure.height * .42);
+          ctx.fillStyle = "rgba(236, 212, 169, .6)";
+          ctx.fillRect(postX - scale, structure.y + 2 * scale, scale, structure.height * .38);
+        }
+        ctx.strokeStyle = "rgba(221, 193, 148, .68)";
+        ctx.lineWidth = Math.max(1, scale);
+        ctx.strokeRect(structure.x, structure.y, structure.width, structure.height);
+        ctx.fillStyle = "rgba(235, 218, 183, .82)";
+        ctx.font = `${Math.max(6, 7 * scale)}px 'DM Mono', monospace`;
+        ctx.textAlign = "center";
+        ctx.fillText(structure.label, structure.x + structure.width / 2, structure.y + structure.height * .64);
+        ctx.textAlign = "left";
+      }
+    }
+  }
+
+  function drawControlSwitches() {
+    const scale = clamp(Math.min(state.width / 1440, state.height / 900), .55, 1.1);
+    for (const controlSwitch of state.controlSwitches) {
+      const { x, y, active } = controlSwitch;
+      const width = 24 * scale;
+      const height = 32 * scale;
+      ctx.fillStyle = "rgba(4, 8, 12, .62)";
+      roundedRect(x - width / 2 - 2 * scale, y - height / 2 + 3 * scale, width + 4 * scale, height + 4 * scale, 3 * scale);
+      ctx.fill();
+      const housing = ctx.createLinearGradient(x - width / 2, 0, x + width / 2, 0);
+      housing.addColorStop(0, "#343a38");
+      housing.addColorStop(.42, "#9a8058");
+      housing.addColorStop(.65, "#595346");
+      housing.addColorStop(1, "#292f30");
+      ctx.fillStyle = housing;
+      roundedRect(x - width / 2, y - height / 2, width, height, 3 * scale);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(229, 200, 151, .82)";
+      ctx.lineWidth = Math.max(1, scale);
+      ctx.stroke();
+
+      ctx.fillStyle = "#1c2528";
+      ctx.beginPath();
+      ctx.ellipse(x, y, 5 * scale, 7 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(223, 204, 169, .58)";
+      ctx.lineWidth = scale;
+      ctx.beginPath();
+      ctx.arc(x, y, 5 * scale, Math.PI, Math.PI * 2);
+      ctx.stroke();
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(active ? -.55 : .55);
+      ctx.strokeStyle = active ? "#e5c27b" : "#89918b";
+      ctx.lineWidth = 2.4 * scale;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(0, 1 * scale);
+      ctx.lineTo(0, -8 * scale);
+      ctx.stroke();
+      ctx.fillStyle = active ? "#f0d496" : "#a6ada5";
+      ctx.beginPath();
+      ctx.arc(0, -9 * scale, 2.5 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = active ? "#a9c394" : "#bf8270";
+      ctx.beginPath();
+      ctx.arc(x + width * .31, y - height * .32, 1.7 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(231, 220, 196, .76)";
+      ctx.font = `${Math.max(6, 6.5 * scale)}px 'DM Mono', monospace`;
+      ctx.textAlign = "center";
+      ctx.fillText(controlSwitch.id.toUpperCase(), x, y + height / 2 + 9 * scale);
+      ctx.textAlign = "left";
+    }
   }
 
   function drawBalcony() {
@@ -636,10 +952,7 @@
     state.hyposometerDevices.forEach((device, index) => {
       const rowY = y + 38 + index * 22;
       const active = index === state.progress % state.hyposometerDevices.length && state.phase === "playing";
-      ctx.beginPath();
-      ctx.arc(x + 14, rowY - 2, 3, 0, Math.PI * 2);
-      ctx.fillStyle = active ? "#d6b879" : device.readings ? "#9db793" : "#586469";
-      ctx.fill();
+      drawMeasurementDeviceSprite(x + 14, rowY - 2, device, active);
       ctx.fillStyle = "rgba(223, 224, 214, .78)";
       ctx.font = "8px 'DM Mono', monospace";
       ctx.fillText(device.name, x + 25, rowY + 1);
@@ -648,6 +961,132 @@
       ctx.fillText(`${device.readings} READ`, x + width - 10, rowY + 1);
       ctx.textAlign = "left";
     });
+  }
+
+  function drawMeasurementDeviceSprite(x, y, device, active) {
+    const scale = clamp(Math.min(state.width / 1440, state.height / 900), .55, 1.1);
+    const radius = 8 * scale;
+    const lit = active ? "#e5c27b" : device.readings ? "#a5c398" : "#71817e";
+    ctx.save();
+    ctx.translate(x, y);
+
+    if (active || device.readings) {
+      const aura = ctx.createRadialGradient(0, 0, 1, 0, 0, radius * 2.1);
+      aura.addColorStop(0, active ? "rgba(231, 190, 113, .27)" : "rgba(157, 190, 145, .18)");
+      aura.addColorStop(1, "rgba(157, 190, 145, 0)");
+      ctx.fillStyle = aura;
+      ctx.fillRect(-radius * 2, -radius * 2, radius * 4, radius * 4);
+    }
+
+    if (device.kind === "alignment-mirror") {
+      ctx.strokeStyle = "rgba(201, 178, 135, .76)";
+      ctx.lineWidth = 1.2 * scale;
+      ctx.beginPath();
+      ctx.moveTo(-radius, radius * .85);
+      ctx.lineTo(0, radius * .25);
+      ctx.lineTo(radius, radius * .85);
+      ctx.stroke();
+      ctx.save();
+      ctx.rotate(-.45);
+      const mirror = ctx.createLinearGradient(-radius, 0, radius, 0);
+      mirror.addColorStop(0, "#656e70");
+      mirror.addColorStop(.35, "#dce4df");
+      mirror.addColorStop(.58, "#92b0b4");
+      mirror.addColorStop(1, "#454f52");
+      ctx.fillStyle = mirror;
+      ctx.fillRect(-radius * 1.05, -radius * .3, radius * 2.1, radius * .6);
+      ctx.strokeStyle = lit;
+      ctx.strokeRect(-radius * 1.05, -radius * .3, radius * 2.1, radius * .6);
+      ctx.restore();
+      ctx.strokeStyle = "rgba(179, 205, 206, .68)";
+      ctx.beginPath();
+      ctx.moveTo(-radius * 1.55, -radius * .9);
+      ctx.lineTo(-radius * .55, -radius * .35);
+      ctx.moveTo(radius * .65, -radius * .25);
+      ctx.lineTo(radius * 1.45, -radius * .75);
+      ctx.stroke();
+    } else if (device.kind === "receiver") {
+      ctx.strokeStyle = "rgba(198, 180, 145, .72)";
+      ctx.lineWidth = scale;
+      ctx.beginPath();
+      ctx.moveTo(-radius * .72, radius * .9);
+      ctx.lineTo(-radius * .35, -radius * .55);
+      ctx.lineTo(0, -radius * .9);
+      ctx.lineTo(radius * .35, -radius * .55);
+      ctx.lineTo(radius * .72, radius * .9);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-radius * .72, radius * .9);
+      ctx.lineTo(radius * .72, radius * .9);
+      ctx.stroke();
+      ctx.fillStyle = "#263237";
+      ctx.beginPath();
+      ctx.ellipse(0, -radius * .15, radius * .72, radius * .9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = lit;
+      ctx.lineWidth = 1.4 * scale;
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(202, 221, 216, .76)";
+      ctx.beginPath();
+      ctx.moveTo(-radius * .48, -radius * .45);
+      ctx.quadraticCurveTo(0, -radius * .82, radius * .48, -radius * .45);
+      ctx.moveTo(-radius * .35, -radius * .13);
+      ctx.quadraticCurveTo(0, -radius * .47, radius * .35, -radius * .13);
+      ctx.stroke();
+      ctx.fillStyle = lit;
+      ctx.beginPath();
+      ctx.arc(0, radius * .82, radius * .18, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (device.kind === "micrometer") {
+      ctx.fillStyle = "#242d30";
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * .9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = lit;
+      ctx.lineWidth = 1.3 * scale;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * .9, Math.PI, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(223, 213, 192, .82)";
+      ctx.beginPath();
+      ctx.moveTo(-radius * .72, radius * .26);
+      ctx.lineTo(radius * .72, radius * .26);
+      ctx.moveTo(0, radius * .25);
+      ctx.lineTo(radius * .36, -radius * .52);
+      ctx.stroke();
+      ctx.fillStyle = lit;
+      ctx.beginPath();
+      ctx.arc(0, radius * .26, radius * .16, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = "#20292d";
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = lit;
+      ctx.lineWidth = 1.6 * scale;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * .92, 0, Math.PI * 2);
+      ctx.stroke();
+      const lens = ctx.createRadialGradient(-radius * .25, -radius * .3, 1, 0, 0, radius * .76);
+      lens.addColorStop(0, active ? "#d9c58f" : "#819899");
+      lens.addColorStop(.48, "#495a62");
+      lens.addColorStop(1, "#111a22");
+      ctx.fillStyle = lens;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * .63, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(230, 215, 184, .72)";
+      ctx.lineWidth = .8 * scale;
+      ctx.beginPath();
+      ctx.moveTo(-radius * .42, 0);
+      ctx.lineTo(radius * .42, 0);
+      ctx.moveTo(0, -radius * .42);
+      ctx.lineTo(0, radius * .42);
+      ctx.stroke();
+    }
+
+    ctx.restore();
   }
 
   function drawTelescope() {
@@ -859,8 +1298,6 @@
         startLevel(state.level + 1);
       }
     } else {
-      state.player.x = target.x;
-      state.player.y = target.y;
       showToast(`Target calibrated · ${precision}% precision`);
     }
     updateHud();
@@ -879,9 +1316,7 @@
 
   function movePlayer(dx, dy) {
     if (state.phase !== "playing") return;
-    const bounds = windowBounds();
-    state.player.x = clamp(state.player.x + dx, bounds.left + 18, bounds.right - 18);
-    state.player.y = clamp(state.player.y + dy, bounds.top + 18, bounds.bottom - 18);
+    moveEntity(state.player, dx, dy, PLAYER_RADIUS);
   }
 
   function handleInput() {
@@ -915,8 +1350,7 @@
     const y = event.clientY - rect.top;
     const bounds = windowBounds();
     if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return;
-    state.player.x = x;
-    state.player.y = y;
+    moveEntity(state.player, x - state.player.x, y - state.player.y, PLAYER_RADIUS);
   }
 
   function update(dt) {
@@ -935,10 +1369,9 @@
 
     const bounds = windowBounds();
     for (const sentry of state.sentries) {
-      sentry.x = sentry.baseX + Math.sin(state.timer.elapsed * sentry.speed + sentry.phase) * sentry.range;
-      sentry.y = sentry.baseY + Math.cos(state.timer.elapsed * sentry.speed * .72 + sentry.phase) * 12;
-      sentry.x = clamp(sentry.x, bounds.left + 14, bounds.right - 14);
-      sentry.y = clamp(sentry.y, bounds.top + 14, bounds.bottom - 14);
+      const desiredX = clamp(sentry.baseX + Math.sin(state.timer.elapsed * sentry.speed + sentry.phase) * sentry.range, bounds.left + 8, bounds.right - 8);
+      const desiredY = clamp(sentry.baseY + Math.cos(state.timer.elapsed * sentry.speed * .72 + sentry.phase) * 12, bounds.top + 8, bounds.bottom - 8);
+      moveEntity(sentry, desiredX - sentry.x, desiredY - sentry.y, 8);
     }
     for (const shadow of state.solarShadows) {
       shadow.x += shadow.vx * dt;
